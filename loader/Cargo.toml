@@ -1,0 +1,10 @@
+[package]
+name = "i2c-tools-loader"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+ch32-hal = { git = "https://github.com/ch32-rs/ch32-hal.git", features = ["ch32v203c8t6", "rt"] }
+panic-halt = "1.0.0"
+qingke = "0.6.1"

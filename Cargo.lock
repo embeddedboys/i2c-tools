@@ -453,6 +453,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "i2c-tools-loader"
+version = "0.1.0"
+dependencies = [
+ "ch32-hal",
+ "panic-halt",
+ "qingke",
+]
+
+[[package]]
 name = "ident_case"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

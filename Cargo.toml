@@ -1,3 +1,8 @@
+[workspace]
+members = ["loader"]
+default-members = ["."]
+resolver = "3"
+
 [package]
 name = "i2c-tools"
 version = "0.2.0"
@@ -19,7 +24,6 @@ ch32-hal = { git = "https://github.com/ch32-rs/ch32-hal.git", features = [
     "embassy",
     "time-driver-tim2",
     "rt",
-    "memory-x",
 ] }
 embassy-executor = { version = "0.9.1", features = [
     "arch-spin",
@@ -31,6 +35,10 @@ qingke = "0.6.1"
 embedded-hal = "1.0.0"
 panic-halt = "1.0.0"
 ssd1306 = "0.10.0"
+
+[features]
+# Link behind the loader and place the interrupt vectors at the start of SRAM.
+usb-app = ["qingke-rt/highcode"]
 
 [profile.dev]
 opt-level = 's'
