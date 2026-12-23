@@ -3,10 +3,12 @@
 use ch32_hal::gpio::{Level, Output, Speed};
 use embassy_time::Timer;
 
-pub const COLS: usize = 16;
-pub const ROWS: usize = 8;
+mod led_layout;
 
-pub type Fb = [[bool; COLS]; ROWS];
+pub use led_layout::{
+    COLS, Fb, I2C_ADDRESS_MAX, I2C_ADDRESS_MIN, ROWS, VALID_LED_COUNT, address_has_led,
+    address_to_position, led_exists,
+};
 
 pub type ColPin = Output<'static>;
 pub type RowPin = Output<'static>;
@@ -51,10 +53,11 @@ impl LedMatrix {
     }
 
     /// Scan the framebuffer once across all rows.
+    /// Positions without a fitted LED are ignored.
     pub async fn scan_once(&mut self, fb: &Fb) {
         for row in 0..ROWS {
             for col in 0..COLS {
-                if fb[row][col] {
+                if fb[row][col] && led_exists(row, col) {
                     self.columns[col].set_high();
                 }
             }

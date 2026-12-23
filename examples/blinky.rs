@@ -3,7 +3,7 @@
 
 use embassy_executor::Spawner;
 use embassy_time::Timer;
-use i2c_tools::{COLS, LedMatrix, ROWS};
+use i2c_tools::{COLS, I2C_ADDRESS_MAX, I2C_ADDRESS_MIN, LedMatrix, ROWS, address_to_position};
 use panic_halt as _;
 
 #[embassy_executor::main(entry = "ch32_hal::entry")]
@@ -15,10 +15,7 @@ async fn main(_spawner: Spawner) -> ! {
     let mut led = LedMatrix::new(p);
 
     loop {
-        for led_idx in 0..(COLS * ROWS) {
-            let row = led_idx / COLS;
-            let col = led_idx % COLS;
-
+        for (row, col) in (I2C_ADDRESS_MIN..=I2C_ADDRESS_MAX).filter_map(address_to_position) {
             let mut fb = [[false; COLS]; ROWS];
             fb[row][col] = true;
             led.scan(&fb, 10).await;

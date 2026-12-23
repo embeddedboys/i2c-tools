@@ -5,6 +5,7 @@ use ch32_hal::gpio::{Level, Output, Speed};
 use ch32_hal::i2c::{Config, I2c};
 use embassy_executor::Spawner;
 use embassy_time::Timer;
+use i2c_tools::{I2C_ADDRESS_MAX, I2C_ADDRESS_MIN, address_to_position};
 use panic_halt as _;
 
 #[embassy_executor::main(entry = "ch32_hal::entry")]
@@ -54,12 +55,11 @@ async fn main(_spawner: Spawner) -> ! {
 
     loop {
         // Probe the address only, without sending data into a device register.
-        let found_address = (0_u8..=0x7f).find(|&address| i2c.blocking_write(address, &[]).is_ok());
+        let found_position = (I2C_ADDRESS_MIN..=I2C_ADDRESS_MAX)
+            .find(|&address| i2c.blocking_write(address, &[]).is_ok())
+            .and_then(address_to_position);
 
-        if let Some(address) = found_address {
-            let row = (address / 16) as usize;
-            let col = (address % 16) as usize;
-
+        if let Some((row, col)) = found_position {
             rows[row].set_high();
             columns[col].set_high();
             Timer::after_millis(500).await;
