@@ -29,7 +29,18 @@ pub struct LedMatrix {
 
 impl LedMatrix {
     pub fn new(p: ch32_hal::Peripherals) -> Self {
-        Self {
+        Self::new_with_i2c_pins(p).0
+    }
+
+    /// Initialize the matrix and return the unused I²C1 pins (SCL, SDA).
+    pub fn new_with_i2c_pins(
+        p: ch32_hal::Peripherals,
+    ) -> (
+        Self,
+        ch32_hal::Peri<'static, ch32_hal::peripherals::PB8>,
+        ch32_hal::Peri<'static, ch32_hal::peripherals::PB9>,
+    ) {
+        let matrix = Self {
             columns: [
                 Output::new(p.PB5, Level::Low, Speed::Low),
                 Output::new(p.PB4, Level::Low, Speed::Low),
@@ -58,7 +69,8 @@ impl LedMatrix {
                 Output::new(p.PA4, Level::Low, Speed::Low),
                 Output::new(p.PA3, Level::Low, Speed::Low),
             ],
-        }
+        };
+        (matrix, p.PB8, p.PB9)
     }
 
     /// Scan the framebuffer once across all rows.

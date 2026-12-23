@@ -69,6 +69,12 @@ See [examples](examples) for the full list. With the WCH-Link connected, use
 | `rain-ripples` | Raindrops send out rings that spread and fade. |
 | `maze-solver` | A new maze each round, with a bright explorer and a highlighted solution. |
 | `led-self-test` | All 112 fitted LEDs stay lit so missing or dim LEDs are easy to spot. |
+| `i2c-address-map` | A live map of responding I²C addresses. New devices briefly glow brighter. |
+
+The animation and LED test examples need only the board. To try the I²C map,
+connect a device to PB8 (SCL) and PB9 (SDA), with a common ground and the usual
+I²C pull-ups. Use the board as the only bus master. The map sends an address and
+checks for an acknowledgement without sending register data.
 
 ```bash
 cargo run -r --example i2c-ssd1306
