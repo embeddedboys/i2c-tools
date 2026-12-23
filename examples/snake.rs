@@ -2,10 +2,10 @@
 #![no_main]
 
 use embassy_executor::Spawner;
-use i2c_tools::{COLS, Fb, LedMatrix, ROWS, Rng};
+use i2c_tools::{COLS, Fb, LedMatrix, ROWS, Rng, VALID_LED_COUNT, led_exists};
 use panic_halt as _;
 
-const GRID_SIZE: usize = COLS * ROWS;
+const FRAMEBUFFER_CELLS: usize = COLS * ROWS;
 const INITIAL_LENGTH: usize = 3;
 const MOVE_INTERVAL: u32 = 15;
 const FOOD_BLINK_FRAMES: u32 = 80;
@@ -23,6 +23,17 @@ impl Pos {
             x: (self.x + dx + COLS as i8) % COLS as i8,
             y: (self.y + dy + ROWS as i8) % ROWS as i8,
         }
+    }
+
+    fn has_led(self) -> bool {
+        led_exists(self.y as usize, self.x as usize)
+    }
+
+    fn neighbors(self) -> impl Iterator<Item = Self> {
+        DIRECTIONS
+            .into_iter()
+            .map(move |(dx, dy)| self.step(dx, dy))
+            .filter(|position| position.has_led())
     }
 
     fn distance_to(self, other: Self) -> i32 {
@@ -44,7 +55,7 @@ impl Pos {
 }
 
 struct Snake {
-    body: [Pos; GRID_SIZE],
+    body: [Pos; VALID_LED_COUNT],
     length: usize,
     direction: (i8, i8),
     rng: Rng,
@@ -52,7 +63,7 @@ struct Snake {
 
 impl Snake {
     fn new() -> Self {
-        let mut body = [Pos { x: 0, y: 0 }; GRID_SIZE];
+        let mut body = [Pos { x: 0, y: 0 }; VALID_LED_COUNT];
         body[0] = Pos { x: 8, y: 4 };
         body[1] = Pos { x: 7, y: 4 };
         body[2] = Pos { x: 6, y: 4 };
@@ -65,7 +76,7 @@ impl Snake {
     }
 
     fn reset(&mut self) {
-        self.body = [Pos { x: 0, y: 0 }; GRID_SIZE];
+        self.body = [Pos { x: 0, y: 0 }; VALID_LED_COUNT];
         self.body[0] = Pos { x: 8, y: 4 };
         self.body[1] = Pos { x: 7, y: 4 };
         self.body[2] = Pos { x: 6, y: 4 };
@@ -85,18 +96,18 @@ impl Snake {
         self.body[..self.length].contains(&position)
     }
 
-    /// Return whether a move hits a segment that remains in place.
+    /// Return whether a move enters an unpopulated cell or hits a segment that stays in place.
     fn would_hit(&self, next: Pos, growing: bool) -> bool {
         let segments_that_stay = if growing {
             self.length
         } else {
             self.length.saturating_sub(1)
         };
-        self.body[..segments_that_stay].contains(&next)
+        !next.has_led() || self.body[..segments_that_stay].contains(&next)
     }
 
     fn move_forward(&mut self, growing: bool) {
-        if growing && self.length < GRID_SIZE {
+        if growing && self.length < VALID_LED_COUNT {
             self.length += 1;
         }
         for index in (1..self.length).rev() {
@@ -127,8 +138,8 @@ impl Snake {
             blocked[target.y as usize][target.x as usize] = false;
         }
 
-        let mut distance = [u8::MAX; GRID_SIZE];
-        let mut queue = [0_u8; GRID_SIZE];
+        let mut distance = [u8::MAX; FRAMEBUFFER_CELLS];
+        let mut queue = [0_u8; VALID_LED_COUNT];
         let mut queue_head = 0;
         let mut queue_tail = 1;
         queue[0] = start_index as u8;
@@ -142,8 +153,7 @@ impl Snake {
             }
 
             let current = Pos::from_index(current_index);
-            for &(dx, dy) in &DIRECTIONS {
-                let next = current.step(dx, dy);
+            for next in current.neighbors() {
                 let next_index = next.index();
                 if distance[next_index] != u8::MAX {
                     continue;
@@ -168,7 +178,7 @@ impl Snake {
             visited[segment.y as usize][segment.x as usize] = true;
         }
 
-        let mut stack = [Pos { x: 0, y: 0 }; GRID_SIZE];
+        let mut stack = [Pos { x: 0, y: 0 }; VALID_LED_COUNT];
         let mut stack_len = 1;
         let mut reachable = 0;
         stack[0] = start;
@@ -179,8 +189,7 @@ impl Snake {
             let position = stack[stack_len];
             reachable += 1;
 
-            for &(dx, dy) in &DIRECTIONS {
-                let neighbor = position.step(dx, dy);
+            for neighbor in position.neighbors() {
                 let cell = &mut visited[neighbor.y as usize][neighbor.x as usize];
                 if !*cell {
                     *cell = true;
@@ -246,9 +255,8 @@ impl Snake {
                 }
             }
 
-            // Filling the last cell has no reachable tail afterward, so treat
-            // that move as a valid finish instead of rejecting it as unsafe.
-            if tail_path.is_some() || projected.length == GRID_SIZE {
+            // Filling the last LED ends the round, even if the tail is unreachable.
+            if tail_path.is_some() || projected.length == VALID_LED_COUNT {
                 if let Some(food_steps) = food_path {
                     let food_score =
                         100_000 - food_steps as i32 * 100 + space * 3 + heading_bonus + jitter;
@@ -267,18 +275,15 @@ impl Snake {
 
     /// Pick a random empty cell for the next piece of food.
     fn spawn_food(&mut self) -> Option<Pos> {
-        let empty_cells = GRID_SIZE - self.length;
+        let empty_cells = VALID_LED_COUNT - self.length;
         if empty_cells == 0 {
             return None;
         }
 
         let mut target = self.rng.next() as usize % empty_cells;
-        for cell in 0..GRID_SIZE {
-            let position = Pos {
-                x: (cell % COLS) as i8,
-                y: (cell / COLS) as i8,
-            };
-            if !self.occupies(position) {
+        for cell in 0..FRAMEBUFFER_CELLS {
+            let position = Pos::from_index(cell);
+            if position.has_led() && !self.occupies(position) {
                 if target == 0 {
                     return Some(position);
                 }
@@ -360,7 +365,7 @@ async fn main(_spawner: Spawner) -> ! {
         snake.move_forward(eating);
 
         if eating {
-            if snake.length == GRID_SIZE {
+            if snake.length == VALID_LED_COUNT {
                 flash_game_over(&mut led).await;
                 snake.reset();
                 food = snake.spawn_food();
