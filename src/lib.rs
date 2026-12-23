@@ -1,7 +1,7 @@
 #![no_std]
 
 use ch32_hal::gpio::{Level, Output, Speed};
-use embassy_time::Timer;
+use embassy_time::{Duration, Instant, Timer};
 
 mod led_layout;
 
@@ -12,6 +12,15 @@ pub use led_layout::{
 
 pub type ColPin = Output<'static>;
 pub type RowPin = Output<'static>;
+
+const ROW_US: u64 = 500;
+const PWM_STEP_US: u64 = 16;
+
+/// Highest supported LED brightness. Zero means off.
+pub const MAX_BRIGHTNESS: u8 = (ROW_US / PWM_STEP_US) as u8 - 1;
+
+/// Per-LED brightness in the same row and column order as [`Fb`].
+pub type BrightnessFrame = [[u8; COLS]; ROWS];
 
 pub struct LedMatrix {
     pub columns: [ColPin; COLS],
@@ -62,11 +71,51 @@ impl LedMatrix {
                 }
             }
             self.rows[row].set_high();
-            Timer::after_micros(500).await;
+            Timer::after_micros(ROW_US).await;
             self.rows[row].set_low();
             for col in self.columns.iter_mut() {
                 col.set_low();
             }
+        }
+    }
+
+    /// Scan a brightness frame once with pulse-width modulation within each row.
+    /// Positions without an LED are ignored. Values above [MAX_BRIGHTNESS] are clamped.
+    pub async fn scan_brightness(&mut self, frame: &BrightnessFrame) {
+        for (row, requested) in frame.iter().enumerate() {
+            let mut levels = [0; COLS];
+            let mut cutoff = u8::MAX;
+            for (col, &level) in requested.iter().enumerate() {
+                if level != 0 && led_exists(row, col) {
+                    let level = level.min(MAX_BRIGHTNESS);
+                    levels[col] = level;
+                    self.columns[col].set_high();
+                    cutoff = cutoff.min(level);
+                }
+            }
+
+            let start = Instant::now();
+            if cutoff != u8::MAX {
+                self.rows[row].set_high();
+                // Use deadlines from the same row start so software overhead
+                // between pulses doesn't accumulate into the row time.
+                while cutoff != u8::MAX {
+                    let on_time = Duration::from_micros(u64::from(cutoff) * PWM_STEP_US);
+                    Timer::at(start + on_time).await;
+
+                    let mut next_cutoff = u8::MAX;
+                    for (col, &level) in levels.iter().enumerate() {
+                        if level == cutoff {
+                            self.columns[col].set_low();
+                        } else if level > cutoff {
+                            next_cutoff = next_cutoff.min(level);
+                        }
+                    }
+                    cutoff = next_cutoff;
+                }
+                self.rows[row].set_low();
+            }
+            Timer::at(start + Duration::from_micros(ROW_US)).await;
         }
     }
 
