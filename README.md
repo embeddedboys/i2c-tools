@@ -68,6 +68,7 @@ See [examples](examples) for the full list. With the WCH-Link connected, use
 | `pixel-sand` | Bright falling grains pile up, settle, and drain before the next round. |
 | `rain-ripples` | Raindrops send out rings that spread and fade. |
 | `maze-solver` | A new maze each round, with a bright explorer and a highlighted solution. |
+| `led-self-test` | All 112 fitted LEDs stay lit so missing or dim LEDs are easy to spot. |
 
 ```bash
 cargo run -r --example i2c-ssd1306
