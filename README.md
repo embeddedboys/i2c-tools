@@ -59,8 +59,32 @@ cargo run -r
 
 ### Run examples
 
-see examples dir
+See [examples](examples) for the full list. With the WCH-Link connected, use
+`cargo run -r --example NAME` to build and flash an example.
+
+| Example | What it shows |
+| --- | --- |
+| `rotating-cube` | A solid cube with three shades to separate the visible faces. |
+| `pixel-sand` | Bright falling grains pile up, settle, and drain before the next round. |
+| `rain-ripples` | Raindrops send out rings that spread and fade. |
+| `maze-solver` | A new maze each round, with a bright explorer and a highlighted solution. |
 
 ```bash
 cargo run -r --example i2c-ssd1306
+```
+
+#### Rotating cube
+
+A rotating solid cube uses different brightness levels for its top and two visible walls. The animation stays within the six complete LED rows and needs no extra hardware.
+
+```bash
+cargo run -r --example rotating-cube
+```
+
+To check the rendering on the host, run the scene tests.
+
+```bash
+mkdir -p target
+rustc --edition 2024 --test examples/rotating-cube/scene.rs -o target/rotating-cube-tests
+./target/rotating-cube-tests
 ```
